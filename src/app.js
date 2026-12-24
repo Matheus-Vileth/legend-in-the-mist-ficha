@@ -14,6 +14,7 @@ import { renderHome } from './home.js';
 import { confirmDialog } from './dialog.js';
 import { guardWindowDrops } from './portrait-ui.js';
 import { createGuide } from './guide-ui.js';
+import { mestrePath, sendToMestre } from './mestre.js';
 
 const storage = (() => {
   try { return window.localStorage; } catch { return null; }
@@ -86,7 +87,7 @@ function aviso(id, message, kind = 'ok') {
   if (!el) return;
   el.hidden = !message;
   el.textContent = message ? `${kind === 'err' ? '⚠' : '✔'} ${message}` : '';
-  el.className = kind === 'err' ? 'aviso err' : 'aviso';
+  el.className = ['aviso', kind === 'err' && 'err', message?.includes('\n') && 'lista'].filter(Boolean).join(' ');
 }
 
 const stepCtx = { getState: () => state, commit, link: (t) => guide.link(t), typeInfo: (n) => guide.typeInfo(n), peekType: (n) => guide.peekType(n) };
@@ -118,6 +119,18 @@ function onDownloadJson() {
   const name = sheetFileName(state.values['Character Name']).replace(/^ficha-/, 'save-').replace(/\.pdf$/, '.json');
   download(new Blob([exportJson(state)], { type: 'application/json' }), name);
   aviso('status', 'Save gerado.');
+}
+
+const mestre = mestrePath(document);
+
+async function onSendToMestre(e) {
+  const btn = e.currentTarget;
+  btn.disabled = true;
+  aviso('status', 'Enviando ao mestre…');
+  const r = await sendToMestre(mestre, state);
+  btn.disabled = false;
+  aviso('status', r.message, r.ok ? 'ok' : 'err');
+  document.getElementById('status')?.scrollIntoView({ block: 'nearest' }); // no celular o aviso fica abaixo da dobra
 }
 
 async function readSave(file) {
@@ -187,7 +200,7 @@ function showHome(on) {
 // ---------- navegação ----------
 function render() {
   const i = state.slide;
-  const reviewCtx = { getState: () => state, onPdf: onDownloadPdf, onJson: onDownloadJson, onImport: onImportInApp, link: (t) => guide.link(t) };
+  const reviewCtx = { getState: () => state, onPdf: onDownloadPdf, onJson: onDownloadJson, onImport: onImportInApp, onMestre: mestre && onSendToMestre, link: (t) => guide.link(t) };
   guide.update(slideIdAt(i));
   view.replaceChildren(i < SLIDES.length ? renderStep(i, stepCtx) : renderReview(reviewCtx));
   const section = sectionOf(i);

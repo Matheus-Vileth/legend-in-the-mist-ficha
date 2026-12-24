@@ -225,6 +225,9 @@ label.fld.center { text-align: center; }
 .exports .btn.ghost { height: 54px; font-size: 18px; padding: 0 22px; }
 .aviso { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 0 14px; margin: 0 0 20px; font: 600 16px var(--body); max-width: 520px; border-style: solid; border-width: 0 12px; border-image: var(--img-aviso-ok-vazio) 0 36 fill / 0 12px stretch; }
 .aviso.err { border-image-source: var(--img-aviso-alerta-vazio); }
+/* Vários itens: fundo liso, porque o relevo da imagem risca o texto quando ela estica. */
+.aviso.lista { padding: 10px 14px; white-space: pre-line; border: 2px solid #5d6b3a; border-radius: 6px; border-image: none; background: #dfe3b8; }
+.aviso.err.lista { border-color: #8a3b2c; background: #f3c3ac; }
 .sumgrid { display: grid; gap: 22px; grid-template-columns: 1fr 1fr; }
 .sum { display: flex; gap: 12px; align-items: center; padding: 6px 6px 8px; min-width: 0; }
 .sum img { width: 44px; flex: none; }
