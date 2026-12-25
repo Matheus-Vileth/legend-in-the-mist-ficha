@@ -3,7 +3,7 @@ import { themeCards } from './state.js';
 import { MIGHT_ICON } from './steps.js';
 import { h, img } from './ui.js';
 
-/** ctx = { getState(), onPdf(), onJson(), onImport(file), onMestre(evento) } — sem onMestre, o botão de envio não aparece. */
+/** ctx = { getState(), onPdf(), onJson(), onImport(file), onMestre(evento), rotuloMestre, enviando } — sem onMestre, o botão de envio não aparece. */
 export function renderReview(ctx) {
   const state = ctx.getState();
   const fileInput = h('input', {
@@ -23,7 +23,7 @@ export function renderReview(ctx) {
     img('divisor-b', { class: 'divider' }),
     h('p', { class: 'hint' }, ...(ctx.link ?? ((t) => [t]))('Confira o resumo. O PDF baixado é a ficha oficial preenchida (os rótulos impressos são em inglês; o que você escreveu fica em português). O save (.json) permite reabrir e editar depois.')),
     h('div', { class: 'exports' },
-      ctx.onMestre ? h('button', { type: 'button', class: 'btn primary', onClick: ctx.onMestre }, img('ic-pessoa', { style: 'width:24px' }), 'Enviar ao mestre') : null,
+      ctx.onMestre ? h('button', { type: 'button', id: 'enviar', class: 'btn primary', disabled: ctx.enviando, onClick: ctx.onMestre }, img('ic-pessoa', { style: 'width:24px' }), ctx.rotuloMestre ?? 'Enviar ao mestre') : null,
       h('button', { type: 'button', class: 'btn wine primary', onClick: ctx.onPdf }, img('ic-baixar', { style: 'width:24px' }), 'Baixar PDF da ficha'),
       h('button', { type: 'button', class: 'btn ghost', onClick: ctx.onJson }, img('ic-disquete'), 'Baixar save (.json)'),
       h('button', { type: 'button', class: 'btn ghost', onClick: () => fileInput.click() }, img('ic-livro'), 'Abrir save'),

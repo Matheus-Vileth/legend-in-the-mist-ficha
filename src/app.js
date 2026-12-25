@@ -14,13 +14,26 @@ import { renderHome } from './home.js';
 import { confirmDialog } from './dialog.js';
 import { guardWindowDrops } from './portrait-ui.js';
 import { createGuide } from './guide-ui.js';
-import { mestrePath, sendToMestre } from './mestre.js';
+import {
+  mestrePath, sendToMestre, fichaDoMestre, storageDaEdicao, estadoDaEdicao, mesmosValores,
+} from './mestre.js';
 
 const storage = (() => {
   try { return window.localStorage; } catch { return null; }
 })();
 
-let state = loadState(storage);
+// Modo de edição: a ficha vem do mestre e o rascunho fica só nesta aba.
+let mestre = mestrePath(document);
+const ficha = mestre ? fichaDoMestre(document) : null;
+const editando = !!ficha?.ok;
+if (ficha && !ficha.ok) mestre = null; // sem a ficha, o envio trocaria o personagem pelo rascunho deste navegador
+const session = (() => {
+  try { return window.sessionStorage; } catch { return null; }
+})();
+let rascunho = editando ? storageDaEdicao(session, mestre) : storage;
+let salvos = editando ? ficha.state.values : null; // o que o mestre já tem
+
+let state = editando ? estadoDaEdicao(rascunho, ficha.state) : loadState(storage);
 let savedAt = state.savedAt;
 state = setSlide(state, clampSlide(state.slide));
 
@@ -29,11 +42,13 @@ const TABS = [
 ];
 const SAVE_OK = 'Salvo neste navegador';
 const SAVE_FAIL = 'Sem salvamento automático aqui — baixe o save (.json)';
+const SALVAR = 'Salvar mudanças';
+const notaEdicao = () => (mesmosValores(state.values, salvos) ? 'Mudanças salvas' : 'Mudanças ainda não salvas');
 
 // ---------- casca ----------
 const homeEl = h('section', { id: 'home', 'aria-label': 'Tela inicial' });
-const saveNote = h('span', { class: 'save-note', role: 'status' }, storage ? SAVE_OK : SAVE_FAIL);
-if (!storage) saveNote.classList.add('warn');
+const saveNote = h('span', { class: 'save-note', role: 'status' }, editando ? notaEdicao() : storage ? SAVE_OK : SAVE_FAIL);
+if (!editando && !storage) saveNote.classList.add('warn');
 const tabEls = TABS.map(([section, icon]) =>
   h('button', { type: 'button', class: 'tab', role: 'tab', 'aria-selected': 'false', 'data-section': section, onClick: () => go(firstSlideOf(section)) },
     img(icon), SECTION_LABELS[section]));
@@ -65,10 +80,16 @@ const stepLabelEl = h('p', { class: 'steplabel' });
 const pbar = h('div', { class: 'pbar' });
 const prevBtn = h('button', { type: 'button', class: 'btn ghost', onClick: () => go(prevSlide(state.slide)) }, '← Anterior');
 const nextBtn = h('button', { type: 'button', class: 'btn primary', onClick: () => go(nextSlide(state.slide)) }, 'Próximo →');
+const saveBtn = editando
+  ? h('button', { type: 'button', class: 'btn primary', onClick: () => { go(TOTAL_SLIDES - 1); onSendToMestre(); } }, SALVAR)
+  : null;
+homeBtn.hidden = editando; // a tela inicial tem "Novo herói" e apagar
+document.body.classList.toggle('editando', editando);
 const bottom = h('div', { class: 'bottom' },
   stepLabelEl, prevBtn, h('div', { class: 'mid' }, pbar),
   h('div', { class: 'right' },
     h('button', { type: 'button', class: 'btn ghost icononly', title: 'Baixar save (.json)', 'aria-label': 'Baixar save (.json)', onClick: () => onDownloadJson() }, img('ic-disquete')),
+    saveBtn,
     nextBtn));
 
 document.getElementById('root').append(homeEl, h('div', { class: 'app' }, topbar, side, stage, bottom));
@@ -76,8 +97,9 @@ document.getElementById('root').append(homeEl, h('div', { class: 'app' }, topbar
 // ---------- estado e avisos ----------
 function commit(next) {
   state = next;
-  const ok = saveState(storage, state);
+  const ok = saveState(rascunho, state);
   if (ok) savedAt = Date.now();
+  if (editando) { saveNote.textContent = notaEdicao(); return; }
   saveNote.textContent = ok ? SAVE_OK : SAVE_FAIL;
   saveNote.classList.toggle('warn', !ok);
 }
@@ -121,16 +143,51 @@ function onDownloadJson() {
   aviso('status', 'Save gerado.');
 }
 
-const mestre = mestrePath(document);
+let enviando = false; // só na edição: há dois botões de salvar, e a revisão é redesenhada
 
 async function onSendToMestre(e) {
+  if (editando) { salvar(); return; }
   const btn = e.currentTarget;
   btn.disabled = true;
   aviso('status', 'Enviando ao mestre…');
   const r = await sendToMestre(mestre, state);
   btn.disabled = false;
+  mostrarEnvio(r);
+}
+
+function mostrarEnvio(r) {
   aviso('status', r.message, r.ok ? 'ok' : 'err');
   document.getElementById('status')?.scrollIntoView({ block: 'nearest' }); // no celular o aviso fica abaixo da dobra
+}
+
+function travarEnvio(on) {
+  enviando = on;
+  saveBtn.disabled = on;
+  const btn = document.getElementById('enviar');
+  if (btn) btn.disabled = on;
+}
+
+async function salvar() {
+  if (enviando) return;
+  travarEnvio(true);
+  aviso('status', 'Enviando ao mestre…');
+  const enviado = state;
+  const r = await sendToMestre(mestre, enviado, fetch, 'Mudanças salvas. Pode fechar esta aba e voltar à estante.');
+  travarEnvio(false);
+  if (r.ok) {
+    salvos = enviado.values;
+    if (r.caminho) {
+      rascunho.removeItem();
+      mestre = r.caminho;
+      rascunho = storageDaEdicao(session, mestre);
+    }
+    if (r.editar) history.replaceState(null, '', r.editar);
+    // o que foi digitado durante o envio continua no rascunho
+    if (!mesmosValores(state.values, salvos)) saveState(rascunho, state);
+    saveNote.textContent = notaEdicao();
+  }
+  if (state.slide !== TOTAL_SLIDES - 1) go(TOTAL_SLIDES - 1);
+  mostrarEnvio(r);
 }
 
 async function readSave(file) {
@@ -170,7 +227,7 @@ const ASK_DELETE = {
 function resetCharacter() {
   state = createState();
   savedAt = undefined;
-  clearState(storage);
+  clearState(rascunho);
 }
 
 const homeCtx = {
@@ -200,7 +257,7 @@ function showHome(on) {
 // ---------- navegação ----------
 function render() {
   const i = state.slide;
-  const reviewCtx = { getState: () => state, onPdf: onDownloadPdf, onJson: onDownloadJson, onImport: onImportInApp, onMestre: mestre && onSendToMestre, link: (t) => guide.link(t) };
+  const reviewCtx = { getState: () => state, onPdf: onDownloadPdf, onJson: onDownloadJson, onImport: onImportInApp, onMestre: mestre && onSendToMestre, rotuloMestre: editando ? SALVAR : undefined, enviando, link: (t) => guide.link(t) };
   guide.update(slideIdAt(i));
   view.replaceChildren(i < SLIDES.length ? renderStep(i, stepCtx) : renderReview(reviewCtx));
   const section = sectionOf(i);
@@ -235,6 +292,10 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'ArrowLeft') go(prevSlide(state.slide));
 });
 
+if (editando) {
+  window.addEventListener('beforeunload', (e) => { if (!mesmosValores(state.values, salvos)) e.preventDefault(); });
+}
 guardWindowDrops();
 render();
-showHome(true);
+showHome(!editando);
+if (ficha && !ficha.ok) aviso('home-status', `Não foi possível abrir a ficha para editar. ${ficha.error}`, 'err');
