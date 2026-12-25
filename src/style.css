@@ -475,3 +475,11 @@ body.home-on #home { display: grid; justify-items: center; align-content: center
 /* o miolo verde da placa fica ~2px acima do centro da imagem (medido no arquivo); horizontalmente ele já é simétrico */
 @media (max-width: 1100px) { .step[aria-current="step"] { padding: 2px 4px 6px; } }
 @media (max-width: 600px) { .topbar { padding-left: 6px; padding-right: 8px; } }
+
+/* modo de edição: sem o botão de início, e "Salvar mudanças" cabe ao lado de "Próximo" */
+@media (max-width: 600px) { .editando .topbar { grid-template-columns: 1.5fr 1fr 1.15fr 1.15fr; } }
+@media (max-width: 520px) {
+  .editando .bottom .right { gap: 6px; }
+  .editando .bottom .btn.primary { padding: 0 4px; font-size: 15px; }
+  .editando .bottom .btn.icononly { flex: 0 0 44px; }
+}
